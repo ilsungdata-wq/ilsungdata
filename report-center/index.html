@@ -14,6 +14,7 @@ button:focus-visible,.node:focus-visible,input:focus-visible,textarea:focus-visi
 @media(max-width:700px){.bar .row{gap:5px}.bar select{width:100%}#notice{gap:6px}.bar{padding:10px}#settings{padding-bottom:80px}.node{min-height:60px}}
 #overview{max-width:860px}#overview .card{display:grid;grid-template-columns:1.4fr 1fr 1fr auto;align-items:center;gap:14px;width:100%;margin-top:9px;text-align:left;padding:14px;overflow-wrap:anywhere}#overview small{display:block;font-weight:normal}#overview .yes{color:#00705c}#overview .no{color:#a14f15}#overview .row{margin-bottom:12px}#overview input{margin:6px 0}#overview h2{margin:0}
 @media(max-width:640px){#overview .card{grid-template-columns:1fr 1fr}}
+#options{max-height:185px;overflow:auto;padding:6px 0;font-size:13px;color:#425476}#options label{display:flex;align-items:center;gap:6px;font-weight:normal;margin:0;padding:5px;cursor:pointer;overflow-wrap:anywhere}#options label:hover{background:#f2f7ff}.tag{background:#edf4ff;border:0;color:#2356ad;margin:4px 4px 0 0;font-size:12px;padding:6px 9px;overflow-wrap:anywhere;max-width:100%}.tag.groups{background:#e3f8ef;color:#07684e}#entries{margin:7px 0}#feedback{color:#156553}#attach{width:100%}
 </style>
 <header><b><i>IST</i> Report Center</b><span>● &nbsp; Thiết kế · Chưa gửi thật</span><span id=badge>Đã mở bản thiết kế</span></header>
 <div class=bar><div class=row><button id=all>☷ Danh sách</button><select id=pick aria-label="Workflow"></select><button id=add>＋ Tạo mới</button><button id=clone>Nhân bản</button></div>
@@ -43,7 +44,7 @@ const current=()=>data[idx],nodes=()=>current().nodes,imgMap=new WeakMap(),get=t
 function icon(t){const [,s,fg,bg]=types[t];return '<span class=icon style="--fg:'+fg+';--bg:'+bg+'">'+s+'</span>'}
 function describe(b){switch(b.t){
 case'clock':return b.time+' · '+(b.days.length===7?'Hằng ngày':b.days.map(i=>weekdays[i]).join(', '))+' · '+(b.offset==='1'?'Hôm trước':'Hôm nay');
-case'gpt':return b.prompt;case'erp':return b.url||'Chưa nhập đường dẫn';case'file':return b.filename||'Chọn ảnh';case'check':return b.rule+' · Chờ '+b.wait+' phút';case'msg':return b.only?'Chỉ gửi ảnh':b.title;case'zalo':return [b.people,b.groups].filter(Boolean).join(' · ')||'Chưa chọn nơi nhận'}}
+case'gpt':return b.prompt;case'erp':return b.url||'Chưa nhập đường dẫn';case'file':return b.filename||'Chọn ảnh';case'check':return b.rule+' · Chờ '+b.wait+' phút';case'msg':return b.only?'Chỉ gửi ảnh':b.title;case'zalo':return labelFor(b)}}
 function note(s,bad=false){$('note').className=bad?'bad':'';$('note').textContent=s}
 let past=[],future=[],last='',typing=null;
 function snapshot(){return JSON.stringify({data,idx,sel})}
@@ -73,6 +74,34 @@ for(let i=0;i<=nodes().length;i++){let g=document.createElement('div');g.classNa
 let b=nodes()[i],e=document.createElement('div');e.className='node'+(sel===i?' active':'');e.tabIndex=0;
 e.innerHTML=icon(b.t)+'<div class=desc><b>'+types[b.t][0]+'</b><small>'+esc(describe(b))+'</small></div><span class=num>'+String(i+1).padStart(2,'0')+'</span>';draggable(e,i);drop(e,i);
 e.onclick=()=>{sel=i;draw();if(innerWidth<701)$('settings').scrollIntoView({behavior:'smooth'})};e.onkeydown=ev=>{if(ev.key==='Enter')e.click()};f.append(e)}}
+const splitNames=s=>s.split('\n').map(x=>x.trim().replace(/\s+/g,' ')).filter(Boolean);
+const norm=x=>x.normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('vi');
+function destinations(b){return ['people','groups'].flatMap(k=>splitNames(b[k]).map(name=>({k,name,key:k+'|'+norm(name)})))}
+function labelFor(b){let a=destinations(b);return a.length?a.length+' nơi · '+a.map(x=>x.name).join(', '):'Chưa chọn nơi nhận'}
+function contacts(b,add){
+ add('<hr><div class=row><b>Nơi nhận</b><small id=amount></small></div><div id=selected></div><label for=filterNames>Chọn từ các workflow</label><input type=search id=filterNames placeholder="Tìm cá nhân hoặc nhóm"><div id=options></div><label for=kind>Thêm nơi nhận</label><select id=kind><option value=people>Cá nhân</option><option value=groups>Nhóm</option></select><textarea id=entries rows=2 placeholder="Nhập mỗi tên trên một dòng"></textarea><button id=attach class=blue>＋ Thêm vào danh sách</button><p id=feedback role=status></p><p>Danh sách lấy từ các workflow trên trình duyệt. Dùng tên phân biệt nếu có người trùng tên. Chưa đồng bộ với Zalo.</p>');
+ let book=new Map(data.flatMap(w=>w.nodes.filter(x=>x.t==='zalo').flatMap(destinations)).map(x=>[x.key,x]));
+ function update(){changed();canvas();render()}
+ function render(){
+ let chosen=destinations(b),keys=new Set(chosen.map(x=>x.key)),taken=new Set(nodes().filter(x=>x!==b&&x.t==='zalo').flatMap(destinations).map(x=>x.key));
+ $('amount').textContent=chosen.filter(x=>x.k==='people').length+' cá nhân · '+chosen.filter(x=>x.k==='groups').length+' nhóm';
+ $('selected').replaceChildren();$('options').replaceChildren();
+ chosen.forEach((x,i)=>{book.set(x.key,x);let btn=document.createElement('button');btn.className='tag '+x.k;btn.textContent=(x.k==='people'?'Cá nhân · ':'Nhóm · ')+x.name+'  ×';btn.title='Bỏ '+x.name;btn.onclick=()=>{b[x.k]=chosen.filter((y,j)=>j!==i&&y.k===x.k).map(y=>y.name).join('\n');$('feedback').textContent='';update()};$('selected').append(btn)});
+ for(let x of book.values()){
+ if(!norm(x.name).includes(norm($('filterNames').value)))continue;
+ let l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=keys.has(x.key);c.disabled=taken.has(x.key)&&!c.checked;
+ c.onchange=()=>{let a=splitNames(b[x.k]).filter(y=>norm(y)!==norm(x.name));if(c.checked)a.push(x.name);b[x.k]=a.join('\n');$('feedback').textContent='';update()};
+ l.append(c,document.createTextNode(x.name+' · '+(x.k==='people'?'Cá nhân':'Nhóm')+(c.disabled?' (đã chọn ở bước khác)':'')));$('options').append(l)}
+ if(!$('options').children.length)$('options').textContent='Chưa có kết quả. Thêm tên bên dưới.'
+ }
+ $('filterNames').oninput=render;
+ $('attach').onclick=()=>{let k=$('kind').value,items=splitNames($('entries').value),a=splitNames(b[k]),seen=new Set(nodes().filter(n=>n.t==='zalo').flatMap(destinations).map(x=>x.key)),n=0;
+ for(let name of items){let id=k+'|'+norm(name);if(!seen.has(id)){seen.add(id);a.push(name);n++}}
+ if(n){b[k]=a.join('\n');update();$('entries').value=''}
+ $('feedback').textContent=items.length?'Đã thêm '+n+' · Bỏ qua '+(items.length-n)+' tên trùng':'Hãy nhập tên nơi nhận.'};
+ render()
+}
+
 function draw(){checkpoint();health();pick();canvas();let p=$('settings'),b=nodes()[sel];
 p.innerHTML='<h2>Thiết lập workflow</h2><label>Tên workflow</label><input id=nameField value="'+esc(current().name)+'"><hr>';
 $('nameField').oninput=e=>{current().name=e.target.value;pick();changed()};
@@ -87,7 +116,7 @@ case'erp':field('url','Đường dẫn trang Next ERP','url');field('mode','Các
 case'file':add('<label>Chọn ảnh báo cáo</label><input type=file id=photo accept="image/png,image/jpeg,image/webp"><p>Ảnh chỉ xem trong phiên này. JSON chỉ lưu tên tệp.</p><img id=thumb>');if(imgMap.has(b))$('thumb').src=imgMap.get(b);$('photo').onchange=e=>{let f=e.target.files[0];if(!f||!/^image\/(jpeg|png|webp)$/.test(f.type))return;let url=URL.createObjectURL(f);imgMap.set(b,url);b.filename=f.name;$('thumb').src=url;changed();canvas()};break;
 case'check':field('rule','Điều kiện',[['Đủ ca ngày và đêm','Đủ ca ngày và đêm'],['Có ảnh','Có ảnh'],['Không trùng ngày','Không trùng ngày']]);field('wait','Thời gian chờ nếu thiếu (phút)','number');break;
 case'msg':field('title','Tiêu đề');field('body','Nội dung','area');for(let v of ['date','time','top1_name','top1_percent']){add('<button class=chip id="'+v+'">{'+v+'}</button>');$(v).onclick=()=>{let el=$('fbody');el.setRangeText('{'+v+'}',el.selectionStart,el.selectionEnd,'end');el.oninput();el.focus()}}field('only','Chỉ gửi ảnh','checkbox');break;
-case'zalo':field('account','Tên tài khoản gửi');field('people','Cá nhân nhận tin','area');field('groups','Nhóm nhận tin','area');add('<p>Mỗi dòng một tên. Đây là nhãn cấu hình, chưa xác minh tài khoản hoặc nhóm Zalo.</p>');break}}
+case'zalo':field('account','Tên tài khoản gửi');contacts(b,add);break}}
 add('<hr><button class=danger id=deleteFlow>Xóa workflow</button><p>Chỉ lưu trên trình duyệt này. Xuất JSON để chuyển máy. Không nhập mật khẩu hoặc token.</p>');
 $('deleteFlow').disabled=data.length===1;$('deleteFlow').onclick=()=>{if(confirm('Xóa workflow đang chọn?')){data.splice(idx,1);idx=sel=0;changed();draw()}}}
 function errors(w=current()){let a=w.nodes,err=[],order=a.map(b=>({clock:0,gpt:1,erp:1,file:1,check:2,msg:3,zalo:4})[b.t]);
@@ -98,14 +127,14 @@ if(b.t==='msg'&&!b.only&&!b.title.trim())err.push('Nhập tiêu đề tin nhắn
 if(b.t==='clock'&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time))err.push('Kiểm tra giờ gửi');
 if(b.t==='gpt'&&!b.pattern.trim())err.push('Thiếu tên ảnh');
 if(b.t==='zalo')for(let k of ['people','groups'])for(let name of b[k].split('\n').map(x=>x.trim().toLowerCase()).filter(Boolean)){
-let id=k+'|'+name;if(seen.has(id))err.push('Nơi nhận trùng • '+name);seen.add(id)}
+let id=k+'|'+norm(name);if(seen.has(id))err.push('Nơi nhận trùng • '+name);seen.add(id)}
 }
 for(let j of [0,1,3])if(order.filter(x=>x===j).length!==1)err.push('Cần đúng một khối '+['lịch gửi','nguồn báo cáo','','soạn tin'][j]);
 if(!order.includes(4))err.push('Thiếu nơi nhận');if(order.some((x,i)=>i&&order[i-1]>x))err.push('Sắp lại theo thứ tự Lịch → Nguồn → Kiểm tra → Tin nhắn → Zalo');
 for(let b of a){if(b.t==='clock'&&(!b.days.length||!b.time))err.push('Thiếu giờ hoặc ngày');if(b.t==='zalo'&&(!b.account.trim()||!(b.people+b.groups).trim()))err.push('Kiểm tra tài khoản và người nhận');if(b.t==='gpt'&&!b.prompt.trim())err.push('Thiếu yêu cầu ChatGPT');if(b.t==='file'&&!imgMap.has(b))err.push('Chọn lại ảnh');if(b.t==='erp'&&!/^https:\/\/[^\s]+$/.test(b.url))err.push('Cần đường dẫn HTTPS');if(b.t==='check'&&!(Number(b.wait)>0))err.push('Thời gian chờ phải dương');if(b.t==='msg'&&b.only&&a.find(x=>x.t==='erp')?.mode==='Gửi đường dẫn')err.push('Chế độ gửi link không có ảnh')}return err}
 $('run').onclick=()=>{let err=errors(),r=$('result');r.replaceChildren();function line(s){let el=document.createElement('div');el.className='box';el.textContent=s;r.append(el)}
 if(err.length)line(err.join('\n'));else{let c=get('clock'),m=get('msg'),dt=schedule(c);line('Lần gửi dự kiến • '+dt.toISOString().slice(0,10)+' · '+c.time);dt.setUTCDate(dt.getUTCDate()-Number(c.offset));let iso=dt.toISOString().slice(0,10),v={date:iso.split('-').reverse().join('/'),time:c.time,top1_name:'Nhân viên mẫu',top1_percent:'110%'};
-for(let b of nodes()){if(b.t==='gpt')line('Ảnh dự kiến • '+b.pattern.replaceAll('{date}',iso));if(b.t==='check')line('Giả định đạt • '+describe(b));if(b.t==='file'){let im=new Image();im.src=imgMap.get(b);r.append(im)}if(b.t==='msg')line(b.only?'Chỉ gửi ảnh':(b.title+'\n'+b.body).replace(/\{(\w+)\}/g,(s,k)=>Object.hasOwn(v,k)?v[k]:s));if(b.t==='erp')line(b.mode+' · '+b.url);if(b.t==='zalo')line(b.account+' → '+describe(b))}line('Dữ liệu minh họa. Không có tin nhắn nào được gửi.')} $('modal').showModal()};
+for(let b of nodes()){if(b.t==='gpt')line('Ảnh dự kiến • '+b.pattern.replaceAll('{date}',iso));if(b.t==='check')line('Giả định đạt • '+describe(b));if(b.t==='file'){let im=new Image();im.src=imgMap.get(b);r.append(im)}if(b.t==='msg')line(b.only?'Chỉ gửi ảnh':(b.title+'\n'+b.body).replace(/\{(\w+)\}/g,(s,k)=>Object.hasOwn(v,k)?v[k]:s));if(b.t==='erp')line(b.mode+' · '+b.url);if(b.t==='zalo')line(b.account+' → '+destinations(b).length+' nơi nhận\n'+destinations(b).map(x=>(x.k==='people'?'Cá nhân':'Nhóm')+' • '+x.name).join('\n'))}line('Dữ liệu minh họa. Không có tin nhắn nào được gửi.')} $('modal').showModal()};
 $('close').onclick=()=>$('modal').close();$('pick').onchange=e=>{idx=+e.target.value;sel=0;draw()};
 function insert(w){if(data.length>=100)return note('Tối đa 100 workflow',true);idx=data.push(w)-1;sel=0;changed();draw()}
 $('add').onclick=()=>{let n=prompt('Tên workflow');if(n?.trim())insert(make(n.trim()))};$('clone').onclick=()=>insert({...structuredClone(current()),name:current().name+' (bản sao)'});
